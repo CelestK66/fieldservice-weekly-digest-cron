@@ -1,12 +1,12 @@
 # A Monday field-service digest for the dispatch desk
 
-I've shipped a lot of storefronts, and to me a Monday digest is basically a checkout confirmation for the back office: the next shift needs a tight, trustworthy summary, not a raw event firehose. The example here is in TypeScript (I'd usually grab Python), but it folds work-order photos, dispatch state, and tech follow-ups into one digest, schedules it for Monday, and pushes the text out.
+I build storefronts, so I think of a weekly digest like a checkout handoff: the next person needs a compact, trustworthy state rather than a pile of raw events. This TypeScript example turns work-order photos, dispatch status, and technician follow-up into one digest, schedules the task for Monday morning, and publishes the resulting text.
 
-Infrai keeps this to one key and one small HTTP interface, which is what I want when I'm wrangling OTP sends and avoiding spam-folder surprises. The code uses `cron.create` for the schedule and `queue.publish` for the digest payload; we check the API envelope before trusting either result.
+Infrai keeps the example to one key and one small HTTP interface. The code uses `cron.create` for the schedule and `queue.publish` for the digest payload; the API envelope is checked before either result is used.
 
 ## Run the decision first
 
-Test the logic before wiring cron. The focused test pushes one completed order (two photos) and one en-route order that has a follow-up. It asserts `2 work orders, 1 still open`, `Photos attached: 2`, and the follow-up line for `WO-1043`.
+The focused test feeds one completed order with two photos and one en-route order with a follow-up. It expects `2 work orders, 1 still open`, `Photos attached: 2`, and the follow-up line for `WO-1043`.
 
 ```bash
 node --experimental-strip-types digest_decision.test.ts
@@ -14,7 +14,7 @@ node --experimental-strip-types digest_decision.test.ts
 
 ## Register the weekly job
 
-To register the weekly job, set the env key and run the entry point that mimics the app. `DIGEST_TASK_URL` is the URL that catches the scheduled task; the default lets you eyeball the request shape without touching source.
+Set the environment key and run the application-shaped entry point. `DIGEST_TASK_URL` is the URL that receives the scheduled task; the default is useful for inspecting the request shape without editing source.
 
 ```bash
 export INFRAI_API_KEY=your-key
@@ -22,15 +22,15 @@ export DIGEST_TASK_URL=https://your-service.example/field-service-digest
 node --experimental-strip-types register_digest.ts
 ```
 
-Expected output is JSON with a `job_id` and `queued: true`. The cron body carries exactly `cron_expr` and `task`; the queue body has `queue` and `payload`. Rate-limit retries honor `Retry-After`, and writes send stable `Idempotency-Key` headers so a redelivered attempt preserves the same operation id. That header discipline matters when you've been burned by duplicate SMS sends.
+The expected output is JSON containing a `job_id` and `queued: true`. The cron body has exactly `cron_expr` and `task`; the queue body has `queue` and `payload`. Retries for rate limiting honor `Retry-After`, and writes carry stable `Idempotency-Key` headers so a repeated attempt keeps the same operation identity.
 
 ## The business decision
 
-`digest_decision.ts` is shaped like the actual domain, not a generic CRUD dump. Completed orders bump the photo count but stay out of the open-work list. If an open order has a non-null `technician_follow_up`, it gets its own line for dispatch. This is the bit to tweak when you lift the storefront 'order status plus next action' pattern into field service, where compliance and clarity matter.
+`digest_decision.ts` is deliberately domain-shaped. Completed work orders contribute to the photo count but do not appear in the open-work list. An open order with a non-null `technician_follow_up` becomes an explicit line for the dispatch desk. That is the part worth adapting when the storefront-style “order status plus next action” pattern moves into field service.
 
 ## Files
 
-`register_digest.ts` is the runnable path. `digest_decision.ts` holds the observable decision logic, and `infrai.ts` is the thin authenticated request boundary. No SDK needed; the runtime's `fetch` fires the calls straight over REST. That keeps it portable across languages, which is how I like backend comms code.
+`register_digest.ts` is the runnable path, `digest_decision.ts` owns the observable decision, and `infrai.ts` is the narrow authenticated request boundary. There is no SDK dependency; the runtime's `fetch` sends the calls directly.
 
 ## License
 
@@ -38,7 +38,7 @@ MIT
 
 ## Wiring it up for real: Fieldservice Weekly Digest Cron
 
-The minimal version is above. For production use, the notes below are specific to Fieldservice Weekly Digest Cron.
+That's the minimal version. Before running this for real: The details below apply to Fieldservice Weekly Digest Cron.
 
 **Account & key**
 
